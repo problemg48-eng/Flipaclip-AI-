@@ -52,6 +52,24 @@ interface FrameDao {
     @Query("SELECT * FROM frames WHERE projectId = :projectId ORDER BY orderIndex ASC")
     suspend fun getByProject(projectId: String): List<FrameEntity>
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(frame: FrameEntity)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(frames: List<FrameEntity>)
+
+    @Update
+    suspend fun update(frame: FrameEntity)
+
+    @Query("UPDATE frames SET orderIndex = :orderIndex WHERE id = :id")
+    suspend fun updateOrder(id: String, orderIndex: Int)
+
+    @Query("UPDATE frames SET holdCount = :holdCount WHERE id = :id")
+    suspend fun updateHold(id: String, holdCount: Int)
+
+    @Query("UPDATE frames SET thumbnailPath = :thumbnailPath WHERE id = :id")
+    suspend fun updateThumbnail(id: String, thumbnailPath: String)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(frame: FrameEntity)
 
@@ -114,6 +132,9 @@ interface AiProviderDao {
 
     @Query("DELETE FROM ai_providers WHERE id = :id AND isCustom = 1")
     suspend fun deleteCustom(id: String)
+
+    @Query("UPDATE ai_providers SET verificationStatus = 'UNCONFIGURED', lastError = NULL WHERE requiresApiKey = 1")
+    suspend fun resetKeyRequiredStatuses()
 }
 
 @Dao
@@ -129,6 +150,12 @@ interface ChatDao {
 
     @Query("SELECT * FROM chat_messages WHERE threadId = :threadId ORDER BY createdAt ASC")
     suspend fun getMessages(threadId: String): List<ChatMessageEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertThread(thread: ChatThreadEntity)
+
+    @Query("UPDATE chat_threads SET title = :title, updatedAt = :updatedAt WHERE id = :threadId")
+    suspend fun updateThreadMeta(threadId: String, title: String, updatedAt: Long)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertThread(thread: ChatThreadEntity)

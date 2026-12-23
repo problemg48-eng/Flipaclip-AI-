@@ -118,7 +118,7 @@ class MyAiViewModel(private val container: AppContainer) : ViewModel() {
 
     fun openThread(threadId: String) {
         viewModelScope.launch {
-            val thread = threads.value.find { it.id == threadId }
+            val thread = threads.value.find { it.id == threadId } ?: aiRepo.getThread(threadId)
             _uiState.value = _uiState.value.copy(
                 activeThread = thread,
                 activeMode = thread?.mode ?: AiModes.CHAT,
@@ -313,8 +313,10 @@ class MyAiViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun clearAllKeys() {
-        container.apiKeyVault.clearAllKeys()
-        _savedKeyIds.value = emptySet()
+        viewModelScope.launch {
+            aiRepo.clearAllKeys()
+            _savedKeyIds.value = emptySet()
+        }
     }
 
     fun testProvider(provider: AiProviderEntity) {

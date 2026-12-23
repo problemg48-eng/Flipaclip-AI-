@@ -265,7 +265,8 @@ class ProjectRepository(
         val newFrame = FrameEntity(id = newFrameId, projectId = project.id, orderIndex = insertAt, thumbnailPath = thumbPath)
         frames.add(insertAt, newFrame)
         val reindexed = frames.mapIndexed { idx, f -> f.copy(orderIndex = idx) }
-        frameDao.upsertAll(reindexed)
+        frameDao.insert(newFrame)
+        reindexed.forEach { frameDao.updateOrder(it.id, it.orderIndex) }
         layerDao.upsert(
             LayerEntity(
                 id = newLayerId,
@@ -292,7 +293,8 @@ class ProjectRepository(
         val newFrame = FrameEntity(id = newFrameId, projectId = project.id, orderIndex = srcIdx + 1, holdCount = source.holdCount, thumbnailPath = newThumbPath)
         frames.add(srcIdx + 1, newFrame)
         val reindexed = frames.mapIndexed { i, f -> f.copy(orderIndex = i) }
-        frameDao.upsertAll(reindexed)
+        frameDao.insert(newFrame)
+        reindexed.forEach { frameDao.updateOrder(it.id, it.orderIndex) }
 
         val srcLayers = layerDao.getByFrame(frameId)
         val copiedLayers = srcLayers.map { l ->
@@ -314,7 +316,7 @@ class ProjectRepository(
         frameDao.deleteById(frameId)
         frames.remove(target)
         val reindexed = frames.mapIndexed { i, f -> f.copy(orderIndex = i) }
-        frameDao.upsertAll(reindexed)
+        reindexed.forEach { frameDao.updateOrder(it.id, it.orderIndex) }
         projectDao.updateSummary(project.id, reindexed.size, reindexed.firstOrNull()?.thumbnailPath)
         true
     }
@@ -327,12 +329,12 @@ class ProjectRepository(
         val item = frames.removeAt(idx)
         frames.add(target, item)
         val reindexed = frames.mapIndexed { i, f -> f.copy(orderIndex = i) }
-        frameDao.upsertAll(reindexed)
+        reindexed.forEach { frameDao.updateOrder(it.id, it.orderIndex) }
         projectDao.updateSummary(projectId, reindexed.size, reindexed.firstOrNull()?.thumbnailPath)
     }
 
     suspend fun updateFrameHold(frame: FrameEntity, holdCount: Int) = withContext(Dispatchers.IO) {
-        frameDao.upsert(frame.copy(holdCount = holdCount.coerceIn(1, 12)))
+        frameDao.updateHold(frame.id, holdCount.coerceIn(1, 12))
     }
 
     suspend fun addLayer(project: ProjectEntity, frameId: String): LayerEntity = withContext(Dispatchers.IO) {
@@ -406,7 +408,7 @@ class ProjectRepository(
         fileStore.saveBitmapAtomic(thumb, thumbPath, Bitmap.CompressFormat.PNG, 88)
         bitmaps.forEach { it.first.recycle() }
         thumb.recycle()
-        frameDao.upsert(frame.copy(thumbnailPath = thumbPath))
+        frameDao.updateThumbnail(frame.id, thumbPath)
 
         val frames = frameDao.getByProject(project.id)
         projectDao.updateSummary(project.id, frames.size, frames.firstOrNull()?.thumbnailPath)
@@ -546,7 +548,7 @@ class ProjectRepository(
                 for (j in 0 until lArr.length()) {
                     val lObj = lArr.getJSONObject(j)
                     val lId = UUID.randomUUID().toString()
-                    val fileName = lObj.getString("fileName")
+                    val fileName = File(lObj.getString("fileName")).name
                     val path = File(layersDir, fileName).absolutePath
                     if (!File(path).exists()) {
                         fileStore.createTransparentBitmapFile(path, width, height)

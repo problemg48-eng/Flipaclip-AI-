@@ -158,6 +158,8 @@ class EditorViewModel(
         val chosenLayerId = state.activeLayerId?.takeIf { id -> layers.any { it.id == id } }
             ?: layers.lastOrNull()?.id
 
+        val oldPrev = _uiState.value.onionPrevBitmap
+        val oldNext = _uiState.value.onionNextBitmap
         _uiState.value = _uiState.value.copy(
             activeFrameIndex = safeIdx,
             layers = layers,
@@ -167,6 +169,8 @@ class EditorViewModel(
             onionNextBitmap = loaded.third,
             bitmapRevision = _uiState.value.bitmapRevision + 1
         )
+        if (oldPrev != null && oldPrev !== loaded.second && !oldPrev.isRecycled) oldPrev.recycle()
+        if (oldNext != null && oldNext !== loaded.third && !oldNext.isRecycled) oldNext.recycle()
     }
 
     private suspend fun compositeQuick(project: ProjectEntity, frameId: String): Bitmap? {
@@ -701,5 +705,8 @@ class EditorViewModel(
         stopPlayback()
         audioPlayer.stop()
         clearHistory()
+        _uiState.value.layerBitmaps.values.forEach { if (!it.isRecycled) it.recycle() }
+        _uiState.value.onionPrevBitmap?.let { if (!it.isRecycled) it.recycle() }
+        _uiState.value.onionNextBitmap?.let { if (!it.isRecycled) it.recycle() }
     }
 }

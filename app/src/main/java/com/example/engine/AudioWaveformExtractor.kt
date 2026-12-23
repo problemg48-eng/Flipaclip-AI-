@@ -71,7 +71,10 @@ object AudioWaveformExtractor {
             return emptyList()
         }
         extractor.selectTrack(audioTrack)
-        val mime = format.getString(MediaFormat.KEY_MIME) ?: return emptyList()
+        val mime = format.getString(MediaFormat.KEY_MIME) ?: run {
+            extractor.release()
+            return emptyList()
+        }
         val codec = MediaCodec.createDecoderByType(mime)
         codec.configure(format, null, null, 0)
         codec.start()

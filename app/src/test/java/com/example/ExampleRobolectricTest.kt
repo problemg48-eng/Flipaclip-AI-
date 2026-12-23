@@ -3,12 +3,19 @@ package com.example
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.ai.MultiProviderAiClient
 import com.example.data.db.FlipaclipDatabase
+import com.example.data.model.ChatMessageEntity
+import com.example.data.model.ChatThreadEntity
+import com.example.data.model.FrameEntity
+import com.example.data.model.LayerEntity
+import com.example.data.model.ProjectEntity
 import com.example.engine.DrawingEngine
 import com.example.engine.GifEncoder
 import com.example.engine.TemplateGenerator
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -68,5 +75,76 @@ class ExampleRobolectricTest {
     fun `sanitizeApiKey strips invisible bidi marks and whitespace`() {
         val dirty = "\u200E\uFEFF sk-or-v1-\u200Babc_123\u200F\n\t "
         assertEquals("sk-or-v1-abc_123", MultiProviderAiClient.sanitizeApiKey(dirty))
+    }
+
+    @Test
+    fun `updating chat thread meta preserves all chat messages`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, FlipaclipDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val chatDao = db.chatDao()
+            val thread = ChatThreadEntity(
+                id = "t1",
+                title = "New Chat",
+                providerId = "openrouter",
+                modelId = "openrouter/free"
+            )
+            chatDao.insertThread(thread)
+            chatDao.upsertMessage(ChatMessageEntity(id = "m1", threadId = "t1", role = "user", content = "Hello"))
+            chatDao.updateThreadMeta("t1", "Hello", System.currentTimeMillis())
+            chatDao.upsertMessage(ChatMessageEntity(id = "m2", threadId = "t1", role = "assistant", content = "Hi animator!"))
+            chatDao.updateThreadMeta("t1", "Hello", System.currentTimeMillis() + 10)
+
+            val saved = chatDao.getMessages("t1")
+            assertEquals("Expected both user and assistant messages to remain intact", 2, saved.size)
+            assertEquals(listOf("user", "assistant"), saved.map { it.role })
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `updating frame order hold and thumbnail preserves all layers`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, FlipaclipDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            db.projectDao().upsert(
+                ProjectEntity(
+                    id = "p1",
+                    title = "Test",
+                    width = 320,
+                    height = 240,
+                    aspectRatioLabel = "4:3",
+                    fps = 12,
+                    backgroundColorArgb = 0xFFFFFFFFL,
+                    transparentBg = false,
+                    highQuality = true
+                )
+            )
+            db.frameDao().insert(FrameEntity(id = "f1", projectId = "p1", orderIndex = 0))
+            db.layerDao().upsert(
+                LayerEntity(
+                    id = "l1",
+                    frameId = "f1",
+                    projectId = "p1",
+                    name = "Layer 1",
+                    orderIndex = 0,
+                    bitmapPath = "/tmp/l1.png"
+                )
+            )
+            db.frameDao().updateOrder("f1", 1)
+            db.frameDao().updateHold("f1", 3)
+            db.frameDao().updateThumbnail("f1", "/tmp/thumb1.png")
+
+            val layers = db.layerDao().getByFrame("f1")
+            assertEquals("Expected layer to survive frame updates", 1, layers.size)
+            assertEquals("l1", layers.first().id)
+        } finally {
+            db.close()
+        }
     }
 }

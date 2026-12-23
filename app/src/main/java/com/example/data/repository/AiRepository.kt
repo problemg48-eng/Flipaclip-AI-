@@ -116,6 +116,11 @@ class AiRepository(
         )
     }
 
+    suspend fun clearAllKeys() = withContext(Dispatchers.IO) {
+        keyVault.clearAllKeys()
+        providerDao.resetKeyRequiredStatuses()
+    }
+
     suspend fun verifyProviderConnection(provider: AiProviderEntity): ConnectionCheckResult =
         withContext(Dispatchers.IO) {
             providerDao.upsert(provider.copy(verificationStatus = VerificationStatus.TESTING, lastError = null))
@@ -145,8 +150,12 @@ class AiRepository(
             providerId = provider.id,
             modelId = provider.modelId
         )
-        chatDao.upsertThread(thread)
+        chatDao.insertThread(thread)
         thread
+    }
+
+    suspend fun getThread(threadId: String): ChatThreadEntity? = withContext(Dispatchers.IO) {
+        chatDao.getThread(threadId)
     }
 
     suspend fun saveMessage(message: ChatMessageEntity) = withContext(Dispatchers.IO) {
@@ -158,7 +167,7 @@ class AiRepository(
             } else {
                 thread.title
             }
-            chatDao.upsertThread(thread.copy(title = updatedTitle, updatedAt = System.currentTimeMillis()))
+            chatDao.updateThreadMeta(thread.id, updatedTitle, System.currentTimeMillis())
         }
     }
 

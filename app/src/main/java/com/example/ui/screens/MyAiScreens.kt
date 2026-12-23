@@ -52,6 +52,8 @@ import androidx.compose.material.icons.filled.MovieFilter
 import androidx.compose.material.icons.filled.PersonOutline
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.ViewCarousel
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -131,6 +133,7 @@ fun MyAiHubScreen(
     val selectedProvider by viewModel.selectedProvider.collectAsStateWithLifecycle()
     val threads by viewModel.threads.collectAsStateWithLifecycle()
     val savedKeyIds by viewModel.savedKeyIds.collectAsStateWithLifecycle()
+    var deleteThreadTarget by remember { mutableStateOf<com.example.data.model.ChatThreadEntity?>(null) }
 
     val pulse by rememberInfiniteTransition(label = "aiStar").animateFloat(
         initialValue = 0.72f,
@@ -352,7 +355,7 @@ fun MyAiHubScreen(
                             Text(thread.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("${thread.providerId} • ${thread.modelId}", style = MaterialTheme.typography.labelSmall, color = TextSecondary, maxLines = 1)
                         }
-                        IconButton(onClick = { viewModel.deleteThread(thread.id) }) {
+                        IconButton(onClick = { deleteThreadTarget = thread }) {
                             Icon(Icons.Filled.Delete, contentDescription = "Delete chat", tint = TextSecondary, modifier = Modifier.size(18.dp))
                         }
                     }
@@ -361,6 +364,23 @@ fun MyAiHubScreen(
         }
 
         item { Spacer(Modifier.height(14.dp)) }
+    }
+
+    deleteThreadTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteThreadTarget = null },
+            title = { Text("Delete chat?") },
+            text = { Text("Permanently remove '${target.title}' and all its messages?") },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.deleteThread(target.id)
+                    deleteThreadTarget = null
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteThreadTarget = null }) { Text("Cancel") }
+            }
+        )
     }
 }
 
@@ -713,8 +733,8 @@ private fun ChatBubble(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    IconButton(onClick = onCopy, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = "Copy text", tint = TextSecondary, modifier = Modifier.size(14.dp))
+                    IconButton(onClick = onCopy) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = "Copy text", tint = TextSecondary, modifier = Modifier.size(16.dp))
                     }
                 }
             }

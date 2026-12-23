@@ -187,7 +187,7 @@ class ProjectFileStore(private val context: Context) {
                                 } else if (name.startsWith("assets/") && !entry.isDirectory) {
                                     val rel = name.removePrefix("assets/")
                                     val outFile = File(destDir, rel)
-                                    if (outFile.canonicalPath.startsWith(destDir.canonicalPath)) {
+                                    if (outFile.canonicalPath.startsWith(destDir.canonicalPath + File.separator)) {
                                         outFile.parentFile?.mkdirs()
                                         FileOutputStream(outFile).use { fos -> zis.copyTo(fos) }
                                     }

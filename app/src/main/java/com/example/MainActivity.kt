@@ -91,6 +91,29 @@ private fun FlipaclipAiApp(container: AppContainer) {
 
     val showBottomBar = currentRoute in setOf(Routes.HOME, Routes.PROJECTS, Routes.MY_AI, Routes.SETTINGS)
 
+    fun navigateTopLevel(route: String) {
+        if (currentRoute == route) return
+        val hasHomeInStack = runCatching { navController.getBackStackEntry(Routes.HOME) }.isSuccess
+        if (!hasHomeInStack && route != Routes.HOME) {
+            navController.navigate(Routes.HOME) {
+                popUpTo(navController.graph.id) { inclusive = true }
+            }
+        }
+        if (route == Routes.HOME) {
+            navController.popBackStack(Routes.HOME, inclusive = false)
+            if (runCatching { navController.getBackStackEntry(Routes.HOME) }.isFailure) {
+                navController.navigate(Routes.HOME) {
+                    popUpTo(navController.graph.id) { inclusive = true }
+                }
+            }
+        } else {
+            navController.navigate(route) {
+                popUpTo(Routes.HOME) { inclusive = false }
+                launchSingleTop = true
+            }
+        }
+    }
+
     FlipaclipAiTheme(themeMode = prefs.themeMode) {
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -102,11 +125,7 @@ private fun FlipaclipAiApp(container: AppContainer) {
                             if (route == Routes.CREATE) {
                                 navController.navigate(Routes.CREATE)
                             } else {
-                                navController.navigate(route) {
-                                    popUpTo(Routes.HOME) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
+                                navigateTopLevel(route)
                             }
                         }
                     )
@@ -148,8 +167,11 @@ private fun FlipaclipAiApp(container: AppContainer) {
                             },
                             onOpenAiSetup = {
                                 openAiKeysInSettings = true
-                                navController.navigate(Routes.SETTINGS) {
+                                navController.navigate(Routes.HOME) {
                                     popUpTo(Routes.SETUP) { inclusive = true }
+                                }
+                                navController.navigate(Routes.SETTINGS) {
+                                    launchSingleTop = true
                                 }
                             }
                         )
@@ -161,24 +183,9 @@ private fun FlipaclipAiApp(container: AppContainer) {
                             selectedProvider = selectedProvider,
                             onNewProject = { navController.navigate(Routes.CREATE) },
                             onOpenTemplates = { navController.navigate(Routes.TEMPLATES) },
-                            onOpenProjects = {
-                                navController.navigate(Routes.PROJECTS) {
-                                    popUpTo(Routes.HOME) { saveState = true }
-                                    launchSingleTop = true
-                                }
-                            },
-                            onOpenMyAi = {
-                                navController.navigate(Routes.MY_AI) {
-                                    popUpTo(Routes.HOME) { saveState = true }
-                                    launchSingleTop = true
-                                }
-                            },
-                            onOpenSettings = {
-                                navController.navigate(Routes.SETTINGS) {
-                                    popUpTo(Routes.HOME) { saveState = true }
-                                    launchSingleTop = true
-                                }
-                            },
+                            onOpenProjects = { navigateTopLevel(Routes.PROJECTS) },
+                            onOpenMyAi = { navigateTopLevel(Routes.MY_AI) },
+                            onOpenSettings = { navigateTopLevel(Routes.SETTINGS) },
                             onOpenProject = { id -> navController.navigate(Routes.editor(id)) },
                             modifier = Modifier.windowInsetsPadding(
                                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
@@ -320,7 +327,7 @@ private fun FlipaclipAiApp(container: AppContainer) {
                             onOpenChat = { threadId -> navController.navigate(Routes.aiChat(threadId)) },
                             onOpenProviderSettings = {
                                 openAiKeysInSettings = true
-                                navController.navigate(Routes.SETTINGS)
+                                navigateTopLevel(Routes.SETTINGS)
                             },
                             modifier = Modifier.windowInsetsPadding(
                                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
