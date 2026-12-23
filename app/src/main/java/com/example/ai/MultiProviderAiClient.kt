@@ -80,13 +80,14 @@ class MultiProviderAiClient {
         provider: AiProviderEntity,
         apiKey: String?
     ): ConnectionCheckResult = withContext(Dispatchers.IO) {
-        if (provider.requiresApiKey && apiKey.isNullOrBlank()) {
+        val cleanKey = sanitizeApiKey(apiKey)
+        if (provider.requiresApiKey && cleanKey.isEmpty()) {
             return@withContext ConnectionCheckResult(
                 ok = false,
                 statusMessage = "Missing API key for ${provider.name}. Enter your key first."
             )
         }
-        val base = provider.baseUrl.trim().trimEnd('/')
+        val base = sanitizeToken(provider.baseUrl).trimEnd('/')
         if (!base.startsWith("http://") && !base.startsWith("https://")) {
             return@withContext ConnectionCheckResult(
                 ok = false,
@@ -95,7 +96,7 @@ class MultiProviderAiClient {
         }
         val startMs = System.currentTimeMillis()
         runCatching {
-            val request = buildProbeRequest(provider, base, apiKey?.trim().orEmpty())
+            val request = buildProbeRequest(provider, base, cleanKey)
             httpClient.newCall(request).execute().use { response ->
                 val latency = System.currentTimeMillis() - startMs
                 val bodyPreview = response.body?.string().orEmpty().take(320)
@@ -127,10 +128,12 @@ class MultiProviderAiClient {
         base: String,
         apiKey: String
     ): Request {
+        val cleanKey = sanitizeApiKey(apiKey)
+        val cleanModel = sanitizeToken(provider.modelId)
         return when (provider.protocol) {
             AiProtocol.ANTHROPIC -> {
                 val payload = JSONObject().apply {
-                    put("model", provider.modelId)
+                    put("model", cleanModel)
                     put("max_tokens", 8)
                     put("messages", JSONArray().put(JSONObject().apply {
                         put("role", "user")
@@ -140,12 +143,12 @@ class MultiProviderAiClient {
                 Request.Builder()
                     .url("$base/messages")
                     .post(payload.toString().toRequestBody(jsonMediaType))
-                    .header("x-api-key", apiKey)
+                    .header("x-api-key", cleanKey)
                     .header("anthropic-version", "2023-06-01")
                     .build()
             }
             AiProtocol.GEMINI -> {
-                val url = "$base/models/${provider.modelId}:generateContent"
+                val url = "$base/models/$cleanModel:generateContent"
                 val payload = JSONObject().apply {
                     put("contents", JSONArray().put(JSONObject().apply {
                         put("role", "user")
@@ -156,13 +159,13 @@ class MultiProviderAiClient {
                 Request.Builder()
                     .url(url)
                     .post(payload.toString().toRequestBody(jsonMediaType))
-                    .header("x-goog-api-key", apiKey)
+                    .header("x-goog-api-key", cleanKey)
                     .build()
             }
             else -> {
                 val url = if (base.endsWith("/chat/completions")) base else "$base/chat/completions"
                 val payload = JSONObject().apply {
-                    put("model", provider.modelId)
+                    put("model", cleanModel)
                     put("max_tokens", 8)
                     put("stream", false)
                     put("messages", JSONArray().put(JSONObject().apply {
@@ -174,7 +177,7 @@ class MultiProviderAiClient {
                     .url(url)
                     .post(payload.toString().toRequestBody(jsonMediaType))
                     .apply {
-                        if (apiKey.isNotBlank()) header("Authorization", "Bearer $apiKey")
+                        if (cleanKey.isNotEmpty()) header("Authorization", "Bearer $cleanKey")
                         if (provider.id == "openrouter") {
                             header("HTTP-Referer", "https://flipaclip.ai")
                             header("X-Title", "Flipaclip AI")
@@ -192,7 +195,8 @@ class MultiProviderAiClient {
         systemPrompt: String,
         projectContextNote: String? = null
     ): Flow<StreamEvent> = callbackFlow {
-        if (provider.requiresApiKey && apiKey.isNullOrBlank()) {
+        val cleanKey = sanitizeApiKey(apiKey)
+        if (provider.requiresApiKey && cleanKey.isEmpty()) {
             trySend(StreamEvent.Error("No API key saved for ${provider.name}. Open Settings → AI Providers to add your key."))
             close()
             return@callbackFlow
@@ -205,7 +209,7 @@ class MultiProviderAiClient {
             }
         }
         val request = runCatching {
-            buildStreamingRequest(provider, apiKey?.trim().orEmpty(), history, effectiveSystem)
+            buildStreamingRequest(provider, cleanKey, history, effectiveSystem)
         }.getOrElse { e ->
             trySend(StreamEvent.Error("Failed to prepare request: ${e.localizedMessage ?: "Unknown error"}"))
             close()
@@ -273,7 +277,9 @@ class MultiProviderAiClient {
         history: List<ChatMessageEntity>,
         systemPrompt: String
     ): Request {
-        val base = provider.baseUrl.trim().trimEnd('/')
+        val cleanKey = sanitizeApiKey(apiKey)
+        val cleanModel = sanitizeToken(provider.modelId)
+        val base = sanitizeToken(provider.baseUrl).trimEnd('/')
         val cleanHistory = history.filter { it.errorMessage == null && (it.content.isNotBlank() || it.attachmentPath != null) }
 
         return when (provider.protocol) {
@@ -303,7 +309,7 @@ class MultiProviderAiClient {
                     })
                 }
                 val body = JSONObject().apply {
-                    put("model", provider.modelId)
+                    put("model", cleanModel)
                     put("max_tokens", 2048)
                     put("stream", true)
                     put("system", systemPrompt)
@@ -312,7 +318,7 @@ class MultiProviderAiClient {
                 Request.Builder()
                     .url("$base/messages")
                     .post(body.toString().toRequestBody(jsonMediaType))
-                    .header("x-api-key", apiKey)
+                    .header("x-api-key", cleanKey)
                     .header("anthropic-version", "2023-06-01")
                     .header("Accept", "text/event-stream")
                     .build()
@@ -345,9 +351,9 @@ class MultiProviderAiClient {
                     put("contents", contents)
                 }
                 Request.Builder()
-                    .url("$base/models/${provider.modelId}:streamGenerateContent?alt=sse")
+                    .url("$base/models/$cleanModel:streamGenerateContent?alt=sse")
                     .post(body.toString().toRequestBody(jsonMediaType))
-                    .header("x-goog-api-key", apiKey)
+                    .header("x-goog-api-key", cleanKey)
                     .header("Accept", "text/event-stream")
                     .build()
             }
@@ -383,7 +389,7 @@ class MultiProviderAiClient {
                     }
                 }
                 val body = JSONObject().apply {
-                    put("model", provider.modelId)
+                    put("model", cleanModel)
                     put("stream", true)
                     put("messages", messages)
                 }
@@ -392,7 +398,7 @@ class MultiProviderAiClient {
                     .post(body.toString().toRequestBody(jsonMediaType))
                     .header("Accept", "text/event-stream")
                     .apply {
-                        if (apiKey.isNotBlank()) header("Authorization", "Bearer $apiKey")
+                        if (cleanKey.isNotEmpty()) header("Authorization", "Bearer $cleanKey")
                         if (provider.id == "openrouter") {
                             header("HTTP-Referer", "https://flipaclip.ai")
                             header("X-Title", "Flipaclip AI")
@@ -473,5 +479,18 @@ class MultiProviderAiClient {
             original.recycle()
             Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP)
         }.getOrNull()
+    }
+
+    companion object {
+        /**
+         * Strips invisible Unicode bidi/zero-width/BOM characters (such as U+200E, U+200F, U+200B, U+FEFF),
+         * control characters, and whitespace that break HTTP Authorization headers on Android paste.
+         */
+        fun sanitizeApiKey(raw: String?): String = raw.orEmpty().filter { it.code in 0x21..0x7E }
+
+        /**
+         * Strips whitespace and invisible non-ASCII control/bidi characters from URLs and model IDs.
+         */
+        fun sanitizeToken(raw: String?): String = raw.orEmpty().filter { it.code in 0x21..0x7E }
     }
 }

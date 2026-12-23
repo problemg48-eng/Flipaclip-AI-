@@ -64,6 +64,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ai.MultiProviderAiClient
 import com.example.data.model.AiProviderEntity
 import com.example.data.model.VerificationStatus
 import com.example.data.prefs.AppPreferences
@@ -420,7 +421,7 @@ fun SettingsScreen(
         var modelId by remember(provider.id) { mutableStateOf(provider.modelId) }
         var apiKeyInput by remember(provider.id) { mutableStateOf("") }
         var showKey by remember { mutableStateOf(false) }
-        val existingMasked = remember(provider.id) { aiViewModel.maskedKey(provider.id) }
+        val existingMasked = remember(provider.id, savedKeyIds) { aiViewModel.maskedKey(provider.id) }
         val suggested = remember(provider.suggestedModelsCsv) {
             provider.suggestedModelsCsv.split(",").map { it.trim() }.filter { it.isNotBlank() }
         }
@@ -437,7 +438,7 @@ fun SettingsScreen(
                     )
                     OutlinedTextField(
                         value = apiKeyInput,
-                        onValueChange = { apiKeyInput = it },
+                        onValueChange = { apiKeyInput = MultiProviderAiClient.sanitizeApiKey(it) },
                         label = { Text(if (existingMasked != null) "Replace API Key" else "API Key") },
                         placeholder = { Text(if (provider.requiresApiKey) "Paste key..." else "Optional") },
                         singleLine = true,
@@ -449,7 +450,7 @@ fun SettingsScreen(
                     )
                     OutlinedTextField(
                         value = modelId,
-                        onValueChange = { modelId = it },
+                        onValueChange = { modelId = MultiProviderAiClient.sanitizeToken(it) },
                         label = { Text("Model ID") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("provider_model_input")
@@ -472,7 +473,7 @@ fun SettingsScreen(
                     }
                     OutlinedTextField(
                         value = baseUrl,
-                        onValueChange = { baseUrl = it },
+                        onValueChange = { baseUrl = MultiProviderAiClient.sanitizeToken(it) },
                         label = { Text("Base URL") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -538,9 +539,9 @@ fun SettingsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Display Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = baseUrl, onValueChange = { baseUrl = it }, label = { Text("OpenAI-Compatible Base URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = modelId, onValueChange = { modelId = it }, label = { Text("Model ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = apiKey, onValueChange = { apiKey = it }, label = { Text("API Key (optional)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = baseUrl, onValueChange = { baseUrl = MultiProviderAiClient.sanitizeToken(it) }, label = { Text("OpenAI-Compatible Base URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = modelId, onValueChange = { modelId = MultiProviderAiClient.sanitizeToken(it) }, label = { Text("Model ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = apiKey, onValueChange = { apiKey = MultiProviderAiClient.sanitizeApiKey(it) }, label = { Text("API Key (optional)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {

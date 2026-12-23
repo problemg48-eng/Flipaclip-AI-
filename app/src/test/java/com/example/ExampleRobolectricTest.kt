@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.test.core.app.ApplicationProvider
+import com.example.ai.MultiProviderAiClient
 import com.example.data.db.FlipaclipDatabase
 import com.example.engine.DrawingEngine
 import com.example.engine.GifEncoder
@@ -61,5 +62,11 @@ class ExampleRobolectricTest {
         listOf("opencode", "openrouter", "deepseek", "claude", "gemini", "grok", "openai", "custom").forEach { required ->
             assertTrue("Missing provider preset: $required", required in ids)
         }
+    }
+
+    @Test
+    fun `sanitizeApiKey strips invisible bidi marks and whitespace`() {
+        val dirty = "\u200E\uFEFF sk-or-v1-\u200Babc_123\u200F\n\t "
+        assertEquals("sk-or-v1-abc_123", MultiProviderAiClient.sanitizeApiKey(dirty))
     }
 }

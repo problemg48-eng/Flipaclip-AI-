@@ -48,18 +48,21 @@ class AiRepository(
         newModelId: String,
         newApiKey: String?
     ) = withContext(Dispatchers.IO) {
-        if (newApiKey != null && newApiKey.isNotBlank()) {
-            keyVault.saveKey(provider.id, newApiKey)
+        val cleanKey = MultiProviderAiClient.sanitizeApiKey(newApiKey)
+        if (cleanKey.isNotEmpty()) {
+            keyVault.saveKey(provider.id, cleanKey)
         }
         val status = when {
             !provider.requiresApiKey -> provider.verificationStatus
             keyVault.hasKey(provider.id) -> provider.verificationStatus
             else -> VerificationStatus.UNCONFIGURED
         }
+        val cleanUrl = MultiProviderAiClient.sanitizeToken(newBaseUrl)
+        val cleanModel = MultiProviderAiClient.sanitizeToken(newModelId)
         providerDao.upsert(
             provider.copy(
-                baseUrl = newBaseUrl.trim().ifBlank { provider.baseUrl },
-                modelId = newModelId.trim().ifBlank { provider.modelId },
+                baseUrl = cleanUrl.ifBlank { provider.baseUrl },
+                modelId = cleanModel.ifBlank { provider.modelId },
                 verificationStatus = status
             )
         )
@@ -73,17 +76,20 @@ class AiRepository(
         requiresApiKey: Boolean
     ): AiProviderEntity = withContext(Dispatchers.IO) {
         val id = "custom_${UUID.randomUUID().toString().take(8)}"
-        if (!apiKey.isNullOrBlank()) {
-            keyVault.saveKey(id, apiKey)
+        val cleanKey = MultiProviderAiClient.sanitizeApiKey(apiKey)
+        if (cleanKey.isNotEmpty()) {
+            keyVault.saveKey(id, cleanKey)
         }
+        val cleanUrl = MultiProviderAiClient.sanitizeToken(baseUrl)
+        val cleanModel = MultiProviderAiClient.sanitizeToken(modelId)
         val entity = AiProviderEntity(
             id = id,
             name = name.trim().ifBlank { "Custom Endpoint" },
             subtitle = "Custom OpenAI-compatible API",
             protocol = AiProtocol.OPENAI_COMPAT,
-            baseUrl = baseUrl.trim(),
-            modelId = modelId.trim(),
-            suggestedModelsCsv = modelId.trim(),
+            baseUrl = cleanUrl,
+            modelId = cleanModel,
+            suggestedModelsCsv = cleanModel,
             requiresApiKey = requiresApiKey,
             supportsVision = true,
             isCustom = true,

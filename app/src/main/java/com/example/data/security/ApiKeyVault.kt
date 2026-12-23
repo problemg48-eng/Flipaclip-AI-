@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.example.ai.MultiProviderAiClient
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -36,15 +37,15 @@ class ApiKeyVault(context: Context) {
     }
 
     fun saveKey(providerId: String, apiKey: String) {
-        val trimmed = apiKey.trim()
-        if (trimmed.isEmpty()) {
+        val cleaned = MultiProviderAiClient.sanitizeApiKey(apiKey)
+        if (cleaned.isEmpty()) {
             clearKey(providerId)
             return
         }
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         val iv = cipher.iv
-        val ciphertext = cipher.doFinal(trimmed.toByteArray(Charsets.UTF_8))
+        val ciphertext = cipher.doFinal(cleaned.toByteArray(Charsets.UTF_8))
         val encoded = Base64.encodeToString(iv, Base64.NO_WRAP) + ":" +
             Base64.encodeToString(ciphertext, Base64.NO_WRAP)
         prefs.edit().putString(prefKey(providerId), encoded).apply()
@@ -59,7 +60,8 @@ class ApiKeyVault(context: Context) {
             val ciphertext = Base64.decode(parts[1], Base64.NO_WRAP)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
-            String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+            MultiProviderAiClient.sanitizeApiKey(String(cipher.doFinal(ciphertext), Charsets.UTF_8))
+                .ifEmpty { null }
         }.getOrNull()
     }
 
