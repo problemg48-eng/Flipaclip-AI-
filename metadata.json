@@ -1,0 +1,6 @@
+{
+  "name": "Flipaclip AI",
+  "description": "Offline-first 2D animation studio with multi-layer canvas, timeline, audio waveform playback, MP4/GIF export, and a unified multi-provider My AI workspace.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
