@@ -76,6 +76,7 @@ object Mp4Encoder {
 
         // Optional audio pass-through if source container exposes AAC/MP4 audio track
         var audioExtractor: MediaExtractor? = null
+        var selectedAudioTrackIndex = -1
         var audioTrackIndex = -1
         if (!audioFilePath.isNullOrBlank() && File(audioFilePath).exists()) {
             runCatching {
@@ -86,6 +87,7 @@ object Mp4Encoder {
                     val m = f.getString(MediaFormat.KEY_MIME).orEmpty()
                     if (m.startsWith("audio/mp4a")) {
                         ex.selectTrack(i)
+                        selectedAudioTrackIndex = i
                         audioExtractor = ex
                         break
                     }
@@ -118,8 +120,10 @@ object Mp4Encoder {
                         if (muxerStarted) break
                         videoTrackIndex = muxer.addTrack(codec.outputFormat)
                         audioExtractor?.let { ex ->
-                            runCatching {
-                                audioTrackIndex = muxer.addTrack(ex.getTrackFormat(0))
+                            if (selectedAudioTrackIndex >= 0) {
+                                runCatching {
+                                    audioTrackIndex = muxer.addTrack(ex.getTrackFormat(selectedAudioTrackIndex))
+                                }
                             }
                         }
                         muxer.start()
@@ -191,7 +195,15 @@ object Mp4Encoder {
                     audioInfo.offset = 0
                     audioInfo.size = sampleSize
                     audioInfo.presentationTimeUs = sampleTime
-                    audioInfo.flags = ex.sampleFlags
+                    val sampleFlags = ex.sampleFlags
+                    var bufferFlags = 0
+                    if (sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) {
+                        bufferFlags = bufferFlags or MediaCodec.BUFFER_FLAG_KEY_FRAME
+                    }
+                    if (sampleFlags and MediaExtractor.SAMPLE_FLAG_PARTIAL_FRAME != 0) {
+                        bufferFlags = bufferFlags or MediaCodec.BUFFER_FLAG_PARTIAL_FRAME
+                    }
+                    audioInfo.flags = bufferFlags
                     muxer.writeSampleData(audioTrackIndex, audioBuf, audioInfo)
                     ex.advance()
                 }
